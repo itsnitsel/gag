@@ -1,0 +1,299 @@
+-- Services that your UI will likely need.
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+-- Load the core spawner library from the source.
+local Spawner
+local success, result = pcall(function()
+	if not workspace:FindFirstChild("PetsPhysical") then
+		Instance.new("Folder", workspace).Name = "PetsPhysical"
+	end
+	Spawner = loadstring(game:HttpGet("https://codeberg.org/GrowAFilipino/GrowAGarden/raw/branch/main/Spawner.lua", true))()
+end)
+
+-- If the library fails to load, stop the script.
+if not success or not Spawner then
+	warn("Spawner Library could not be loaded. Details: " .. tostring(result))
+	return
+end
+
+-- A helper function to safely get data tables from the library.
+local function GetSafeData(fetchFunction)
+	local data = {}
+	local success, result = pcall(fetchFunction)
+	if success and type(result) == "table" then
+		data = result
+		table.sort(data)
+	end
+	return data
+end
+
+-- Fetch the item names using thematic names.
+local animal_names = GetSafeData(function() return Spawner:GetPets() end)
+local plant_names = GetSafeData(function() return Spawner:GetSeeds() end)
+local egg_names = GetSafeData(function() return Spawner:GetEggs() end)
+
+-- This is where you will write the code for your custom UI.
+local function BuildYourInterface()
+	
+	-- Thematic handler functions
+	local function handleReleaseAnimal(animalName, amount, weight, age)
+		if not animalName then
+			warn("No animal selected from the list.")
+			return
+		end
+		local numAmount = tonumber(amount) or 1
+		local numWeight = tonumber(weight) or 1
+		local numAge = tonumber(age) or 1
+		
+		for i = 1, numAmount do
+			Spawner.SpawnPet(animalName, numWeight, numAge)
+			task.wait()
+		end
+	end
+	
+	local function handlePlant(plantName)
+		if Spawner.PlaceSeed then
+			Spawner.PlaceSeed(plantName)
+		end
+	end
+	
+	local function handleDuplicateItem()
+		local player = Players.LocalPlayer
+		local character = player.Character
+		if not character then return end
+		
+		local heldTool = character:FindFirstChildOfClass("Tool")
+		if heldTool then
+			heldTool:Clone().Parent = player:FindFirstChildOfClass("Backpack")
+		else
+			warn("No tool held to duplicate.")
+		end
+	end
+	
+	-- UI Creation
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "ForestUI"
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.Parent = PlayerGui
+
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Name = "MainFrame"
+	mainFrame.Size = UDim2.new(0, 500, 0, 350)
+	mainFrame.Position = UDim2.new(0.5, -250, 0.5, -175)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(83, 53, 10) -- Dark Wood
+	mainFrame.BorderColor3 = Color3.fromRGB(34, 17, 0)
+	mainFrame.BorderSizePixel = 2
+	mainFrame.Active = true
+	mainFrame.Draggable = true
+	mainFrame.Parent = screenGui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = mainFrame
+
+	local titleBar = Instance.new("Frame")
+	titleBar.Name = "TitleBar"
+	titleBar.Size = UDim2.new(1, 0, 0, 30)
+	titleBar.BackgroundColor3 = Color3.fromRGB(139, 69, 19) -- Lighter Wood (SaddleBrown)
+	titleBar.BorderSizePixel = 0
+	titleBar.Parent = mainFrame
+
+	local titleCorner = Instance.new("UICorner")
+	titleCorner.CornerRadius = UDim.new(0, 6)
+	titleCorner.Parent = titleBar
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Name = "TitleLabel"
+	titleLabel.Size = UDim2.new(1, 0, 1, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.TextColor3 = Color3.fromRGB(245, 245, 220) -- Beige
+	titleLabel.Font = Enum.Font.Antique
+	titleLabel.TextSize = 20
+	titleLabel.Text = "Woodland Spawner"
+	titleLabel.Parent = titleBar
+
+	local closeButton = Instance.new("TextButton")
+	closeButton.Name = "CloseButton"
+	closeButton.Size = UDim2.new(0, 25, 0, 25)
+	closeButton.Position = UDim2.new(1, -28, 0.5, -12.5)
+	closeButton.BackgroundColor3 = Color3.fromRGB(190, 0, 0)
+	closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	closeButton.Font = Enum.Font.SourceSansBold
+	closeButton.TextSize = 16
+	closeButton.Text = "X"
+	closeButton.Parent = titleBar
+	closeButton.MouseButton1Click:Connect(function()
+		screenGui:Destroy()
+	end)
+	
+	local closeCorner = Instance.new("UICorner")
+	closeCorner.CornerRadius = UDim.new(0, 4)
+	closeCorner.Parent = closeButton
+
+	-- Content Area
+	local contentFrame = Instance.new("Frame")
+	contentFrame.Name = "ContentFrame"
+	contentFrame.Size = UDim2.new(1, -10, 1, -35)
+	contentFrame.Position = UDim2.new(0, 5, 0, 30)
+	contentFrame.BackgroundColor3 = Color3.fromRGB(47, 79, 47) -- Dark Green Moss
+	contentFrame.BorderSizePixel = 1
+	contentFrame.BorderColor3 = Color3.fromRGB(34, 17, 0)
+	contentFrame.Parent = mainFrame
+
+	-- Animal Spawning Section
+	local animalList = Instance.new("ScrollingFrame")
+	animalList.Name = "AnimalList"
+	animalList.Size = UDim2.new(0.4, 0, 1, -40)
+	animalList.BackgroundColor3 = Color3.fromRGB(60, 80, 60) -- Lighter Moss
+	animalList.BorderColor3 = Color3.fromRGB(34, 17, 0)
+	animalList.Parent = contentFrame
+
+	local listLayout = Instance.new("UIListLayout")
+	listLayout.Padding = UDim.new(0, 4)
+	listLayout.Parent = animalList
+
+	local selectedAnimalName = nil
+
+	for _, name in ipairs(animal_names) do
+		local animalButton = Instance.new("TextButton")
+		animalButton.Name = name
+		animalButton.Size = UDim2.new(1, -8, 0, 25)
+		animalButton.BackgroundColor3 = Color3.fromRGB(107, 142, 35) -- OliveDrab
+		animalButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+		animalButton.Font = Enum.Font.SourceSans
+		animalButton.Text = name
+		animalButton.Parent = animalList
+		animalButton.MouseButton1Click:Connect(function()
+			selectedAnimalName = name
+			for _, child in ipairs(animalList:GetChildren()) do
+				if child:IsA("TextButton") then
+					child.BackgroundColor3 = Color3.fromRGB(107, 142, 35)
+				end
+			end
+			animalButton.BackgroundColor3 = Color3.fromRGB(0, 128, 0) -- Green (Selected)
+		end)
+	end
+
+	-- Animal Options Panel
+	local optionsPanel = Instance.new("Frame")
+	optionsPanel.Name = "OptionsPanel"
+	optionsPanel.Size = UDim2.new(0.6, -5, 1, -40)
+	optionsPanel.Position = UDim2.new(0.4, 5, 0, 0)
+	optionsPanel.BackgroundTransparency = 1
+	optionsPanel.Parent = contentFrame
+
+	local optionsLayout = Instance.new("UIListLayout")
+	optionsLayout.Padding = UDim.new(0, 8)
+	optionsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	optionsLayout.Parent = optionsPanel
+
+	local function createEntry(name, default)
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(0.9, 0, 0, 20)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.Antique
+		label.Text = name
+		label.TextSize = 16
+		label.TextColor3 = Color3.fromRGB(245, 245, 220)
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.Parent = optionsPanel
+
+		local textbox = Instance.new("TextBox")
+		textbox.Size = UDim2.new(0.9, 0, 0, 25)
+		textbox.BackgroundColor3 = Color3.fromRGB(210, 180, 140) -- Tan
+		textbox.BorderColor3 = Color3.fromRGB(34, 17, 0)
+		textbox.Font = Enum.Font.SourceSans
+		textbox.Text = default
+		textbox.TextColor3 = Color3.fromRGB(0, 0, 0)
+		textbox.Parent = optionsPanel
+		return textbox
+	end
+
+	local amountBox = createEntry("Amount:", "1")
+	local weightBox = createEntry("Weight (kg):", "1")
+	local ageBox = createEntry("Age:", "1")
+
+	local releaseButton = Instance.new("TextButton")
+	releaseButton.Name = "ReleaseButton"
+	releaseButton.Size = UDim2.new(0.9, 0, 0, 35)
+	releaseButton.BackgroundColor3 = Color3.fromRGB(0, 100, 0) -- DarkGreen
+	releaseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	releaseButton.Font = Enum.Font.SourceSansBold
+	releaseButton.TextSize = 18
+	releaseButton.Text = "Release Animal"
+	releaseButton.Parent = optionsPanel
+	releaseButton.MouseButton1Click:Connect(function()
+		handleReleaseAnimal(selectedAnimalName, amountBox.Text, weightBox.Text, ageBox.Text)
+	end)
+
+	-- Bottom Bar for Plants and Duplication
+	local bottomBar = Instance.new("Frame")
+	bottomBar.Name = "BottomBar"
+	bottomBar.Size = UDim2.new(1, 0, 0, 35)
+	bottomBar.Position = UDim2.new(0, 0, 1, -35)
+	bottomBar.BackgroundColor3 = Color3.fromRGB(60, 80, 60)
+	bottomBar.BorderColor3 = Color3.fromRGB(34, 17, 0)
+	bottomBar.Parent = contentFrame
+
+	local bottomLayout = Instance.new("UIListLayout")
+	bottomLayout.FillDirection = Enum.FillDirection.Horizontal
+	bottomLayout.Padding = UDim.new(0, 5)
+	bottomLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	bottomLayout.Parent = bottomBar
+
+	-- Plant Dropdown Menu
+	local plantDropdown = Instance.new("TextButton")
+	plantDropdown.Name = "PlantDropdown"
+	plantDropdown.Size = UDim2.new(0, 150, 0, 25)
+	plantDropdown.BackgroundColor3 = Color3.fromRGB(107, 142, 35)
+	plantDropdown.TextColor3 = Color3.fromRGB(255, 255, 255)
+	plantDropdown.Text = "Plant a Seed..."
+	plantDropdown.Parent = bottomBar
+
+	local plantList = Instance.new("ScrollingFrame")
+	plantList.Name = "PlantList"
+	plantList.Size = UDim2.new(0, 150, 0, 100)
+	plantList.Position = UDim2.new(0, 0, 0, -100) -- Position above the button
+	plantList.BackgroundColor3 = Color3.fromRGB(60, 80, 60)
+	plantList.Visible = false
+	plantList.Parent = plantDropdown
+
+	local plantListLayout = Instance.new("UIListLayout")
+	plantListLayout.Parent = plantList
+
+	plantDropdown.MouseButton1Click:Connect(function()
+		plantList.Visible = not plantList.Visible
+	end)
+
+	for _, name in ipairs(plant_names) do
+		local plantButton = Instance.new("TextButton")
+		plantButton.Name = name
+		plantButton.Size = UDim2.new(1, 0, 0, 25)
+		plantButton.BackgroundColor3 = Color3.fromRGB(107, 142, 35)
+		plantButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+		plantButton.Text = name
+		plantButton.Parent = plantList
+		plantButton.MouseButton1Click:Connect(function()
+			handlePlant(name)
+			plantList.Visible = false
+		end)
+	end
+
+	-- Dupe Button
+	local dupeButton = Instance.new("TextButton")
+	dupeButton.Name = "DupeButton"
+	dupeButton.Size = UDim2.new(0, 150, 0, 25)
+	dupeButton.BackgroundColor3 = Color3.fromRGB(139, 69, 19)
+	dupeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	dupeButton.Text = "Duplicate Held Item"
+	dupeButton.Parent = bottomBar
+	dupeButton.MouseButton1Click:Connect(handleDuplicateItem)
+
+	print("Forest Warden's UI loaded.")
+end
+
+-- Run the function to start building your UI.
+BuildYourInterface()
